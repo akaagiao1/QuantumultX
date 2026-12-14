@@ -51,15 +51,13 @@ const KNOWN_TYPES = new Set([
   'hysteria2', 'mieru', 'http', 'socks5',
 ]);
 
-// Split "k=v, k2=v2" on commas. Values in QuanX server lines do not
-// contain unquoted commas, so a plain split on ", " is safe here.
-// Parts without "=" (e.g. a second port range after a comma) are kept
-// in params.__stray so converters can reject them instead of silently
-// dropping them.
+// Split "k=v, k2=v2" on commas that precede a "key=" token, so commas
+// inside parameter values (such as port-hopping=443,20000-50000) stay
+// attached to their key.
 function parseParams(text) {
   const params = {};
   const stray = [];
-  for (const part of text.split(/,\s*/)) {
+  for (const part of text.split(/,[ \t]*(?=[a-z][\w-]*[ \t]*=)/i)) {
     const eq = part.indexOf('=');
     if (eq === -1) {
       if (part.trim()) stray.push(part.trim());
@@ -84,10 +82,14 @@ function bool(v, dflt) {
 
 // TLS block shared by the TLS-based outbounds. `serverName` is the SNI
 // (tls-host / obfs-host); without one the server address is used.
+// Supports tls-verification=true|false|<domain> (Quantumult X build 938+ / 1.9.0 build 973).
 function tlsBlock(p, serverName) {
   const tls = { enabled: true };
+  const verify = p['tls-verification'];
+  const verifyDomain = verify && verify !== 'true' && verify !== 'false' ? verify : '';
   if (serverName) tls.server_name = serverName;
-  if (bool(p['tls-verification'], true) === false) tls.insecure = true;
+  else if (verifyDomain) tls.server_name = verifyDomain;
+  if (verify === 'false') tls.insecure = true;
   if (p['reality-base64-pubkey']) {
     tls.reality = { enabled: true, public_key: p['reality-base64-pubkey'] };
     if (p['reality-hex-shortid']) tls.reality.short_id = p['reality-hex-shortid'];
@@ -143,17 +145,30 @@ function convertHysteria2(addr, p) {
     out.obfs = { type: 'gecko', password: p['gecko-password'] };
   }
   if (p['port-hopping']) {
-    // A combined range ("20000-30000,40000-50000") arrives here as a
-    // stray token after the comma split; sing-box server_ports can hold
-    // several ranges, but QuanX port-hopping is one range and the
-    // parser treats combined ranges as unconvertible, so skip it
-    // instead of silently keeping only the first range.
-    if ((p.__stray || []).some((s) => /^\d+-\d+$/.test(s))) {
-      return { skip: 'combined port-hopping ranges cannot convert: ' + p['port-hopping'] };
+    // Quantumult X 1.9.0+ supports comma-separated ports and ranges (e.g. 443,20000-50000).
+    const tokens = p['port-hopping'].split(/,\s*/).filter(Boolean);
+    const serverPorts = [];
+    for (const token of tokens) {
+      const mRange = token.match(/^(\d+)-(\d+)$/);
+      if (mRange) {
+        const a = Number(mRange[1]);
+        const b = Number(mRange[2]);
+        if (a < 1 || b > 65535 || a > b) {
+          return { skip: 'invalid port-hopping range: ' + p['port-hopping'] };
+        }
+        serverPorts.push(a + ':' + b);
+      } else if (/^\d+$/.test(token)) {
+        const single = Number(token);
+        if (single < 1 || single > 65535) {
+          return { skip: 'invalid port-hopping port: ' + p['port-hopping'] };
+        }
+        serverPorts.push(single + ':' + single);
+      } else {
+        return { skip: 'invalid port-hopping entry: ' + p['port-hopping'] };
+      }
     }
-    const m = p['port-hopping'].match(/^(\d+)-(\d+)$/);
-    if (!m) return { skip: 'port-hopping is not a single continuous range: ' + p['port-hopping'] };
-    out.server_ports = [m[1] + ':' + m[2]];
+    if (!serverPorts.length) return { skip: 'empty port-hopping' };
+    out.server_ports = serverPorts;
     out.hop_interval = (Number(p['port-hopping-interval'] || 30)) + 's';
   }
   if (p['download-bandwidth']) {
@@ -345,10 +360,12 @@ function convertLine(line) {
     return { skip: 'official sing-box has no mieru outbound', type };
   }
   if (!KNOWN_TYPES.has(type)) return { skip: 'unknown type: ' + type, type };
-  const parts = m[2].split(/,\s*/);
-  const addr = parseAddress(parts[0]);
-  if (!addr) return { skip: 'bad address: ' + parts[0], type };
-  const p = parseParams(parts.slice(1).join(', '));
+  const firstComma = m[2].indexOf(',');
+  const addrPart = firstComma === -1 ? m[2].trim() : m[2].slice(0, firstComma).trim();
+  const restPart = firstComma === -1 ? '' : m[2].slice(firstComma + 1).trim();
+  const addr = parseAddress(addrPart);
+  if (!addr) return { skip: 'bad address: ' + addrPart, type };
+  const p = parseParams(restPart);
   const tag = p.tag || (type + '-' + addr.server);
   const r = CONVERTERS[type](addr, p);
   if (r.skip) return { skip: r.skip, type, tag };

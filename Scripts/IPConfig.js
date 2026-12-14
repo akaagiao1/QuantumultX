@@ -6,7 +6,7 @@
 // var obj = JSON.parse(body);
 
 if ($response.statusCode != 200) {
-  $done(Null);
+  $done(null);
 }
 
 const emojis= ['🆘','🈲','⚠️','🔞','📵','🚦','🏖','🖥','📺','🐧','🐬','🦉','🍄','⛳️','🚴','🤑','👽','🤖','🎃', '👺', '👁', '🐶', '🐼','🐌', '👥']
@@ -29,6 +29,10 @@ var body = $response.body;
 var obj = JSON.parse(body);
 var title = flags.get(obj['country_iso']) + ' '+ obj['country'];
 var subtitle =''+ValidCheck(obj['city'])+'-'+'('+obj['asn_org']+')'+'';
+// Quantumult X 1.9.0 (build 955+)：geo_location_checker 可读 $environment.params（被测节点 tag），拼到 subtitle 前面；typeof 守卫兼容旧版
+if (typeof $environment !== 'undefined' && $environment.params) {
+  subtitle = $environment.params + ' · ' + subtitle;
+}
 var ip = obj['ip'];
 var description = obj['country'] + '-' +ValidCheck(obj['city']) + '\n' + obj['asn'] + '\n' + obj['asn_org']+ '\n' + obj['ip'];
 

@@ -60,7 +60,8 @@ assert.doesNotMatch(unsupported.nodes, /^mieru=/m);
 assert.match(unsupported.nodes, /^http=/m);
 assert.match(unsupported.notices, /TCP/);
 assert.match(unsupported.notices, /mierus:\/\//);
-assert.doesNotMatch(unsupported.notices, /p%40ss|mieru:\/\/AAAA/);
+assert.match(unsupported.notices, /未导入 2 条/);
+assert.match(parse(tls, {build: 977, params: '#cert=verify.example.com'}).nodes, /tls-verification=verify\.example\.com/);
 
 const profile = fs.readFileSync('QuantumultX_Profiles.conf', 'utf8');
 const examples = profile.match(/^;mieru=.+/gm).map(line => line.slice(1));

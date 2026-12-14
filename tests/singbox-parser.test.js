@@ -46,12 +46,12 @@ assert.match(qx, /^hysteria2=example\.com:443/m);
 // 2. Clash YAML with Gecko hy2 + http -> both convert.
 out = parseJson(
   'proxies:\n' +
-  '  - name: Gecko\n    type: hysteria2\n    server: example.com\n    port: 443\n    password: pwd\n    obfs: gecko\n    obfs-password: "key"\n' +
+  '  - name: Gecko\n    type: hysteria2\n    server: example.com\n    port: 443\n    password: pwd\n    obfs: gecko\n    obfs-password: "obfskey"\n' +
   '  - {name: HTTP, type: http, server: example.org, port: 80}\n',
   '#singbox=1'
 );
 assert.equal(out.length, 2);
-assert.deepEqual(out[0].obfs, { type: 'gecko', password: 'key' });
+assert.deepEqual(out[0].obfs, { type: 'gecko', password: 'obfskey' });
 assert.equal(out[1].type, 'http');
 
 // 3. Native lines: hy2 converts, mieru is skipped and reported.
@@ -95,5 +95,15 @@ out = parseJson(
 );
 assert.equal(out.length, 1);
 assert.equal(out[0].network, undefined);
+
+// 7. Multi-port hopping + build 977 -> server_ports array.
+out = parseJson(
+  'hy2://pwd@example.com:443/?mport=443,20000-50000&sni=apple.com#multi',
+  '#singbox=1',
+  977
+);
+assert.equal(out.length, 1);
+assert.deepEqual(out[0].server_ports, ['443:443', '20000:50000']);
+assert.equal(out[0].hop_interval, '30s');
 
 console.log('sing-box parser tests passed');

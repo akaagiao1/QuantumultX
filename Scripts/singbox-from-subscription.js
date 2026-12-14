@@ -51,7 +51,7 @@ function main(argv) {
       tag: 'singbox',
       user_agent: '',
     },
-    $environment: { version: 'Quantumult X build969' },
+    $environment: { version: 'Quantumult X build977' },
     $notify: (...a) => notifications.push(a),
     $done: (r) => { result = r; },
     console: { log: () => {} },

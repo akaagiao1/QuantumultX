@@ -41,13 +41,22 @@ o = ok('hysteria2=example.com:443, password=pwd, gecko-password=obfskey, tls-hos
 assert.deepEqual(o.obfs, { type: 'gecko', password: 'obfskey' });
 assert.equal(o.tls.server_name, 'apple.com');
 
+o = ok('hysteria2=example.com:443, password=pwd, port-hopping=20000-30000,40000-50000, port-hopping-interval=15, tls-host=example.com, tls-verification=verify.example.com, udp-relay=true, tag=hy2-multi-range');
+assert.deepEqual(o.server_ports, ['20000:30000', '40000:50000']);
+assert.equal(o.hop_interval, '15s');
+assert.equal(o.tls.insecure, undefined);
+
+o = ok('hysteria2=example.com:443, password=pwd, port-hopping=443,20000-50000, tls-host=example.com, tls-verification=true, udp-relay=true, tag=hy2-mixed-ports');
+assert.deepEqual(o.server_ports, ['443:443', '20000:50000']);
+assert.equal(o.hop_interval, '30s');
+
 skipped(
   'hysteria2=example.com:443, password=pwd, gecko-password=a, salamander-password=b, tag=bad',
   /cannot both be set/
 );
 skipped(
-  'hysteria2=example.com:443, password=pwd, port-hopping=20000-30000,40000-50000, tag=bad',
-  /combined port-hopping/
+  'hysteria2=example.com:443, password=pwd, port-hopping=50000-20000, tag=bad',
+  /invalid port-hopping/
 );
 
 // mieru: official sing-box has no mieru outbound.
